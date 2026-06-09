@@ -111,6 +111,21 @@ Relasi antar-file memakai kolom `video_id`.
 
 Gunakan data untuk analisis agregat. Untuk publikasi akademik, sebaiknya anonimkan nama pengguna dan jangan menampilkan komentar lengkap yang sensitif tanpa kebutuhan analisis yang jelas.
 
+## Ringkasan pengaturan semua medsos
+
+Bagian yang paling sering diganti ada di file keyword/URL dan argumen jumlah data saat menjalankan script.
+
+| Platform | Ganti keyword/URL di mana | Script | Pengaturan jumlah data |
+| --- | --- | --- | --- |
+| YouTube | `youtube_keywords.txt` | `collect_youtube_comments.py` | `--target-total-comments`, `--max-videos-per-keyword`, `--max-comments-per-video` |
+| Threads | `threads_keywords.txt` | `collect_threads_selenium.py` | `--target-total-posts`, `--max-posts-per-keyword`, `--target-total-comments`, `--max-comments-per-post` |
+| Instagram | `instagram_urls.txt` atau `--post-url` | `collect_instagram_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
+| Facebook | `facebook_urls.txt` atau `--post-url` | `collect_facebook_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
+| X/Twitter | `twitter_urls.txt` atau `--post-url` | `collect_twitter_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
+| TikTok | bagian `queries` dan `fallback_urls` di `collect_tiktok_comments.py` | `collect_tiktok_comments.py` | `--target-total-comments`, `--max-comments-per-video` |
+
+Folder `data/` berisi output CSV dan profil Chrome untuk sesi login Selenium. Folder ini tidak ikut GitHub karena sudah masuk `.gitignore`.
+
 ## Threads
 
 Threads dikumpulkan memakai Selenium, tanpa API Threads, tanpa KeyAPI, dan tanpa token akun Threads di repo.
@@ -195,3 +210,178 @@ Kolom utama `threads_comments.csv`:
 - `repost_count`
 - `quote_count`
 - `collected_at`
+
+## Instagram
+
+Instagram dikumpulkan memakai Selenium dari daftar URL post/reel. Tidak ada username/password akun Instagram di kode.
+
+Ganti target post/reel di `instagram_urls.txt`.
+Formatnya satu target per baris:
+
+```text
+keyword;https://www.instagram.com/p/SHORTCODE/
+keyword;https://www.instagram.com/reel/SHORTCODE/
+```
+
+Contoh:
+
+```text
+Nadiem Chromebook;https://www.instagram.com/p/XXXXXXXXXXX/
+Chromebook Nadiem;https://www.instagram.com/reel/YYYYYYYYYYY/
+```
+
+Jalankan:
+
+```powershell
+python collect_instagram_comments.py --no-headless --target-total-comments 250 --max-comments-per-post 50
+```
+
+Bagian yang biasanya diganti:
+
+- `instagram_urls.txt`: daftar URL post/reel Instagram.
+- `--post-url`: alternatif jika ingin memasukkan URL langsung dari command.
+- `--target-total-comments`: total komentar Instagram yang ingin dikumpulkan.
+- `--max-comments-per-post`: maksimal komentar dari satu post/reel.
+- `--login-wait`: waktu tunggu login manual, contoh `--login-wait 60`.
+
+Contoh URL langsung tanpa mengedit file:
+
+```powershell
+python collect_instagram_comments.py --no-headless --post-url "https://www.instagram.com/p/SHORTCODE/" --target-total-comments 100 --max-comments-per-post 25
+```
+
+Output:
+
+```text
+data/raw/instagram_comments.csv
+```
+
+## Facebook
+
+Facebook dikumpulkan memakai Selenium dari daftar URL post. Tidak ada akun Facebook di repo.
+
+Ganti target post di `facebook_urls.txt`.
+Formatnya satu target per baris:
+
+```text
+keyword;https://www.facebook.com/.../posts/...
+```
+
+Contoh:
+
+```text
+Nadiem Chromebook;https://www.facebook.com/example/posts/pfbid...
+```
+
+Jalankan:
+
+```powershell
+python collect_facebook_comments.py --no-headless --target-total-comments 250 --max-comments-per-post 60
+```
+
+Bagian yang biasanya diganti:
+
+- `facebook_urls.txt`: daftar URL post Facebook.
+- `--post-url`: alternatif jika ingin memasukkan URL langsung dari command.
+- `--target-total-comments`: total komentar Facebook yang ingin dikumpulkan.
+- `--max-comments-per-post`: maksimal komentar dari satu post.
+- `--login-wait`: waktu tunggu login manual, contoh `--login-wait 60`.
+- `--comment-scroll-rounds`: jumlah scroll komentar jika komentar belum banyak terbuka.
+
+Contoh:
+
+```powershell
+python collect_facebook_comments.py --no-headless --login-wait 60 --target-total-comments 300 --max-comments-per-post 75
+```
+
+Output:
+
+```text
+data/raw/facebook_comments.csv
+```
+
+## X/Twitter
+
+X/Twitter dikumpulkan memakai Selenium dari daftar URL tweet/post. Tidak ada akun X/Twitter di repo.
+
+Ganti target post di `twitter_urls.txt`.
+Formatnya satu target per baris:
+
+```text
+keyword;https://x.com/username/status/1234567890
+```
+
+Contoh:
+
+```text
+Nadiem Chromebook;https://x.com/example/status/1234567890
+```
+
+Jalankan:
+
+```powershell
+python collect_twitter_comments.py --no-headless --target-total-comments 250 --max-comments-per-post 50
+```
+
+Bagian yang biasanya diganti:
+
+- `twitter_urls.txt`: daftar URL post X/Twitter.
+- `--post-url`: alternatif jika ingin memasukkan URL langsung dari command.
+- `--target-total-comments`: total reply/komentar yang ingin dikumpulkan.
+- `--max-comments-per-post`: maksimal reply dari satu post.
+- `--login-wait`: waktu tunggu login manual, contoh `--login-wait 60`.
+- `--reply-scroll-rounds`: jumlah scroll reply jika reply belum banyak terbuka.
+
+Contoh:
+
+```powershell
+python collect_twitter_comments.py --no-headless --login-wait 60 --target-total-comments 300 --max-comments-per-post 60
+```
+
+Output:
+
+```text
+data/raw/twitter_comments.csv
+```
+
+## TikTok
+
+TikTok dikumpulkan memakai Selenium. Script mencari URL video TikTok dari Google Search, lalu mengambil komentar dari video yang ditemukan.
+
+Untuk mengganti keyword TikTok, edit bagian `queries` di `collect_tiktok_comments.py`.
+Contoh bagian yang diganti:
+
+```python
+queries = [
+    'site:tiktok.com+"Nadiem+Chromebook"',
+    'site:tiktok.com+"kasus+Chromebook"',
+    'site:tiktok.com+"korupsi+Chromebook"',
+]
+```
+
+Jika Google Search terkena CAPTCHA, script memakai daftar cadangan `fallback_urls` di file yang sama. Ganti juga `fallback_urls` jika ingin target video TikTok manual:
+
+```python
+fallback_urls = [
+    ("Nadiem Chromebook", "https://www.tiktok.com/@username/video/1234567890"),
+]
+```
+
+Jalankan:
+
+```powershell
+python collect_tiktok_comments.py --no-headless --target-total-comments 250 --max-comments-per-video 50
+```
+
+Bagian yang biasanya diganti:
+
+- `queries` di `collect_tiktok_comments.py`: keyword pencarian TikTok lewat Google.
+- `fallback_urls` di `collect_tiktok_comments.py`: daftar video cadangan/manual.
+- `--target-total-comments`: total komentar TikTok yang ingin dikumpulkan.
+- `--max-comments-per-video`: maksimal komentar dari satu video.
+
+Output:
+
+```text
+data/raw/tiktok_comments.csv
+```
