@@ -1,0 +1,6 @@
+# Optional manual X/Twitter targets.
+# Format:
+# keyword;https://x.com/username/status/1234567890
+#
+# Example:
+# Nadiem Chromebook;https://x.com/example/status/1234567890

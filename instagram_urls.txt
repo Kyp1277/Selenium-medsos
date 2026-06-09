@@ -1,0 +1,7 @@
+# Optional manual Instagram targets.
+# Format:
+# keyword;https://www.instagram.com/p/SHORTCODE/
+# keyword;https://www.instagram.com/reel/SHORTCODE/
+#
+# Example:
+# Nadiem Chromebook;https://www.instagram.com/p/XXXXXXXXXXX/

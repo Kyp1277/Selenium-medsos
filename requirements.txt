@@ -1,0 +1,7 @@
+google-api-python-client==2.160.0
+pandas==2.2.3
+python-dotenv==1.0.1
+requests==2.33.1
+tqdm==4.67.1
+selenium==4.22.0
+webdriver-manager==4.0.1

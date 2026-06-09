@@ -1,0 +1,6 @@
+# Optional manual Facebook post seeds.
+# Format:
+# keyword;https://www.facebook.com/.../posts/...
+#
+# Example:
+# Nadiem Chromebook;https://www.facebook.com/example/posts/pfbid...
