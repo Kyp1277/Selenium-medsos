@@ -19,6 +19,9 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="Collect Threads posts and comments using Selenium only."
     )
+
+    # Ganti isi file ini jika ingin mengubah keyword pencarian.
+    # Format file: satu keyword per baris, misalnya "Nadiem Chromebook".
     parser.add_argument(
         "--keywords-file",
         default="threads_keywords.txt",
@@ -34,24 +37,36 @@ def parse_args():
         default="data/raw/threads_comments.csv",
         help="CSV output path for comments.",
     )
+
+    # Jumlah data post yang ingin dikumpulkan.
+    # Contoh: --target-total-posts 200 berarti berhenti setelah total post mencapai 200.
     parser.add_argument(
         "--target-total-posts",
         type=int,
         default=200,
         help="Stop after saving this many posts in total (existing + new).",
     )
+
+    # Batas post per keyword supaya data tersebar dari beberapa keyword.
+    # Contoh: --max-posts-per-keyword 50 berarti maksimal 50 post untuk tiap keyword.
     parser.add_argument(
         "--max-posts-per-keyword",
         type=int,
         default=50,
         help="Maximum posts collected per keyword.",
     )
+
+    # Jumlah komentar yang ingin dikumpulkan dari semua post.
+    # Contoh: --target-total-comments 200 berarti berhenti setelah total komentar mencapai 200.
     parser.add_argument(
         "--target-total-comments",
         type=int,
         default=200,
         help="Stop after saving this many comments in total (existing + new).",
     )
+
+    # Batas komentar per post supaya tidak terlalu berat di satu postingan saja.
+    # Contoh: --max-comments-per-post 50 berarti maksimal 50 komentar dari satu post.
     parser.add_argument(
         "--max-comments-per-post",
         type=int,

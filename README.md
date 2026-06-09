@@ -19,6 +19,15 @@ pip install -r requirements.txt
 ## 3. Atur keyword
 
 Edit `youtube_keywords.txt` jika ingin menambah atau mengurangi kata kunci.
+Formatnya satu keyword per baris.
+
+Contoh:
+
+```text
+Nadiem Chromebook
+pengadaan Chromebook
+korupsi Chromebook
+```
 
 ## 4. Jalankan collector
 
@@ -41,6 +50,13 @@ python collect_youtube_comments.py --target-total-comments 200 --max-videos-per-
 ```
 
 Pada contoh ini, script mencari beberapa video dari tiap keyword, tetapi hanya mengambil maksimal 20 komentar dari tiap video agar data lebih tersebar.
+
+Bagian yang biasanya diganti:
+
+- `youtube_keywords.txt`: daftar keyword pencarian.
+- `--target-total-comments`: total komentar yang ingin dikumpulkan.
+- `--max-videos-per-keyword`: maksimal video yang dicek untuk tiap keyword.
+- `--max-comments-per-video`: maksimal komentar yang diambil dari satu video.
 
 Output akan tersimpan di dua file:
 
@@ -99,10 +115,36 @@ Gunakan data untuk analisis agregat. Untuk publikasi akademik, sebaiknya anonimk
 
 Threads dikumpulkan memakai Selenium, tanpa API Threads, tanpa KeyAPI, dan tanpa token akun Threads di repo.
 
-Pastikan keyword ada di `threads_keywords.txt`, lalu jalankan:
+Ganti keyword pencarian di `threads_keywords.txt`.
+Formatnya satu keyword per baris.
+
+Contoh:
+
+```text
+Nadiem Chromebook
+Chromebook Nadiem
+pengadaan Chromebook
+korupsi Chromebook
+```
+
+Setelah keyword siap, jalankan:
 
 ```powershell
 python collect_threads_selenium.py --no-headless --target-total-posts 200 --max-posts-per-keyword 50 --target-total-comments 200 --max-comments-per-post 50
+```
+
+Bagian yang biasanya diganti:
+
+- `threads_keywords.txt`: daftar keyword pencarian.
+- `--target-total-posts`: total post Threads yang ingin dikumpulkan.
+- `--max-posts-per-keyword`: maksimal post dari satu keyword.
+- `--target-total-comments`: total komentar Threads yang ingin dikumpulkan.
+- `--max-comments-per-post`: maksimal komentar dari satu post.
+
+Contoh jika ingin mengambil 100 post dan 300 komentar:
+
+```powershell
+python collect_threads_selenium.py --no-headless --target-total-posts 100 --max-posts-per-keyword 25 --target-total-comments 300 --max-comments-per-post 30
 ```
 
 Gunakan `--no-headless` jika ingin melihat browser dan login manual di Chrome jika Threads menampilkan halaman login/checkpoint. Data login, cookies, dan profil browser tetap tidak masuk GitHub karena folder `data/` diabaikan oleh `.gitignore`.
