@@ -1,0 +1,19 @@
+# Optional Instagram profile seeds.
+# Format:
+# keyword;https://www.instagram.com/profile/
+#
+# These profiles are used only when search cannot find usable Instagram post/reel URLs.
+Nadiem Chromebook;https://www.instagram.com/kompascom/
+Nadiem Chromebook;https://www.instagram.com/detikcom/
+Nadiem Makarim Chromebook;https://www.instagram.com/tempodotco/
+pengadaan laptop Chromebook;https://www.instagram.com/cnnindonesia/
+korupsi Chromebook;https://www.instagram.com/narasi.tv/
+korupsi Chromebook;https://www.instagram.com/metrotv/
+Nadiem Chromebook;https://www.instagram.com/officialinews/
+Nadiem Chromebook;https://www.instagram.com/liputan6/
+Nadiem Chromebook;https://www.instagram.com/kumparancom/
+Nadiem Chromebook;https://www.instagram.com/tribunnews/
+Nadiem Chromebook;https://www.instagram.com/merdekadotcom/
+Nadiem Makarim Chromebook;https://www.instagram.com/bbcindonesia/
+pengadaan laptop Chromebook;https://www.instagram.com/tvonenews/
+korupsi Chromebook;https://www.instagram.com/beritasatu/

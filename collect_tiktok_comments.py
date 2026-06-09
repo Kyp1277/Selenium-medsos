@@ -5,6 +5,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
@@ -17,6 +18,16 @@ from webdriver_manager.chrome import ChromeDriverManager
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Scrape TikTok comments using Selenium."
+    )
+    parser.add_argument(
+        "--keywords-file",
+        default="tiktok_keywords.txt",
+        help="Text file containing one TikTok search keyword per line.",
+    )
+    parser.add_argument(
+        "--urls-file",
+        default="tiktok_urls.txt",
+        help="Optional text file with manual TikTok video URLs. Format: keyword;url",
     )
     parser.add_argument(
         "--output",
@@ -55,6 +66,36 @@ def parse_args():
     return parser.parse_args()
 
 
+def load_keywords(path):
+    keyword_path = Path(path)
+    if not keyword_path.exists():
+        return []
+    return [
+        line.strip()
+        for line in keyword_path.read_text(encoding="utf-8-sig").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+
+
+def read_video_urls_file(path):
+    urls_path = Path(path)
+    if not urls_path.exists():
+        return []
+
+    records = []
+    for line in urls_path.read_text(encoding="utf-8-sig").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if ";" in stripped:
+            keyword, url = [part.strip() for part in stripped.split(";", 1)]
+        else:
+            keyword, url = "manual TikTok URL", stripped
+        if "tiktok.com/@" in url and "/video/" in url:
+            records.append((keyword or "manual TikTok URL", url.split("?")[0]))
+    return records
+
+
 def setup_driver(headless=True):
     chrome_options = Options()
     if headless:
@@ -87,30 +128,14 @@ def setup_driver(headless=True):
     return driver
 
 
-def harvest_tiktok_urls(driver):
-    queries = [
-        'site:tiktok.com+"Nadiem+Chromebook"',
-        'site:tiktok.com+"kasus+Chromebook"',
-        'site:tiktok.com+"korupsi+Chromebook"',
-        'site:tiktok.com+"Nadiem+Makarim+Chromebook"'
-    ]
-
+def harvest_tiktok_urls(driver, keywords, fallback_urls):
     tiktok_urls = []
-
-    # Fallback/Default URLs in case Google blocks search with Captcha
-    fallback_urls = [
-        ("Nadiem Chromebook", "https://www.tiktok.com/@kompascom/video/7375713437189688582"),
-        ("Nadiem Chromebook", "https://www.tiktok.com/@merdekacom/video/7375711681289194758"),
-        ("Nadiem Chromebook", "https://www.tiktok.com/@kompastv/video/7375689182312697110"),
-        ("Nadiem Chromebook", "https://www.tiktok.com/@geraldvincent/video/7376517006841384197"),
-        ("kasus Chromebook", "https://www.tiktok.com/@tempodotco/video/7375829103829109012"),
-        ("korupsi Chromebook", "https://www.tiktok.com/@detikcom/video/7375749182910891024")
-    ]
+    queries = [(keyword, f'site:tiktok.com "{keyword}"') for keyword in keywords]
 
     print("Attempting to harvest TikTok URLs from Google Search...")
-    for q in queries:
+    for keyword, query in queries:
         try:
-            url = f"https://www.google.com/search?q={q}"
+            url = f"https://www.google.com/search?q={quote_plus(query)}"
             driver.get(url)
             time.sleep(3)
 
@@ -119,21 +144,14 @@ def harvest_tiktok_urls(driver):
                 href = link.get_attribute("href")
                 if href and "tiktok.com/@" in href and "/video/" in href:
                     clean_url = href.split("?")[0]
-                    # Guess keyword based on query
-                    kw = "Nadiem Chromebook"
-                    if "kasus" in q:
-                        kw = "kasus Chromebook"
-                    elif "korupsi" in q:
-                        kw = "korupsi Chromebook"
-
-                    record = (kw, clean_url)
+                    record = (keyword, clean_url)
                     if record not in tiktok_urls:
                         tiktok_urls.append(record)
         except Exception as e:
-            print(f"Warning: Failed to fetch query '{q}': {e}")
+            print(f"Warning: Failed to fetch query '{query}': {e}")
 
     if not tiktok_urls:
-        print("Google Search returned 0 results or was blocked by CAPTCHA. Using verified fallback TikTok URLs...")
+        print("Google Search returned 0 results or was blocked by CAPTCHA. Using URLs from tiktok_urls.txt...")
         return fallback_urls
 
     print(f"Successfully harvested {len(tiktok_urls)} unique TikTok video URLs from Google.")
@@ -420,7 +438,9 @@ def main():
     driver = setup_driver(headless=args.headless)
 
     try:
-        video_records = harvest_tiktok_urls(driver)
+        keywords = load_keywords(args.keywords_file)
+        fallback_urls = read_video_urls_file(args.urls_file)
+        video_records = harvest_tiktok_urls(driver, keywords, fallback_urls)
 
         total_new_saved = 0
 

@@ -42,6 +42,8 @@ def parse_args():
     parser.add_argument("--published-after", default="2026-05-01T00:00:00Z")
     parser.add_argument("--post-url", action="append", default=[])
     parser.add_argument("--urls-file", default="facebook_urls.txt")
+    parser.add_argument("--keywords-file", default="facebook_keywords.txt")
+    parser.add_argument("--pages-file", default="facebook_pages.txt")
     parser.add_argument("--user-data-dir", default="data/chrome_facebook_profile")
     parser.add_argument("--profile-directory", default="")
     parser.add_argument(
@@ -242,15 +244,15 @@ def stable_id(*parts):
     return hashlib.sha1(joined.encode("utf-8")).hexdigest()[:16]
 
 
-def keyword_from_query(query):
-    lowered = query.lower()
-    if "korupsi" in lowered:
-        return "korupsi Chromebook"
-    if "pengadaan" in lowered:
-        return "pengadaan laptop Chromebook"
-    if "nadiem makarim" in lowered:
-        return "Nadiem Makarim Chromebook"
-    return "Nadiem Chromebook"
+def load_keywords(path):
+    keyword_path = Path(path)
+    if not keyword_path.exists():
+        return []
+    return [
+        line.strip()
+        for line in keyword_path.read_text(encoding="utf-8-sig").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
 
 
 def is_search_blocked(page_text):
@@ -354,50 +356,42 @@ def remove_facebook_login_wall(driver):
         pass
 
 
-def facebook_search_queries(search_round=0):
-    rounds = [
-        [
-            'site:facebook.com "Nadiem" "Chromebook"',
-            'site:facebook.com "Nadiem Makarim" "Chromebook"',
-            'site:facebook.com "pengadaan laptop" "Chromebook"',
-            'site:facebook.com "korupsi Chromebook"',
-            '"facebook.com" "Nadiem" "Chromebook" "posts"',
-        ],
-        [
-            'site:facebook.com "Nadiem" "laptop Chromebook"',
-            'site:facebook.com "Nadiem dituntut" "Chromebook"',
-            'site:facebook.com "Rp5,6 triliun" "Nadiem"',
-            'site:facebook.com "Kemendikbud" "Chromebook"',
-            '"facebook.com" "Nadiem Makarim Dituntut 18 tahun"',
-        ],
-        [
-            'site:facebook.com "kasus Chromebook" "Nadiem"',
-            'site:facebook.com "korupsi laptop Chromebook"',
-            'site:facebook.com "Mendikbudristek" "Chromebook"',
-            'site:facebook.com "Chromebook" "Kejagung"',
-            '"facebook.com" "Nadiem" "pengganti Rp5,6 triliun"',
-        ],
+def facebook_search_queries(keywords, search_round=0):
+    patterns = [
+        ['site:facebook.com "{keyword}"', '"facebook.com" "{keyword}" "posts"'],
+        ['site:facebook.com "{keyword}" "posts"', 'site:facebook.com "{keyword}" "videos"'],
+        ['site:facebook.com "{keyword}" "reel"', 'site:facebook.com "{keyword}" "story"'],
     ]
-    if search_round < len(rounds):
-        return rounds[search_round]
-    return rounds[-1]
-
-
-def fallback_facebook_pages():
+    selected = patterns[min(search_round, len(patterns) - 1)]
     return [
-        ("Nadiem Chromebook", "https://www.facebook.com/kompascom"),
-        ("Nadiem Chromebook", "https://www.facebook.com/detikcom"),
-        ("Nadiem Makarim Chromebook", "https://www.facebook.com/tempodotco"),
-        ("pengadaan laptop Chromebook", "https://www.facebook.com/CNNIndonesia"),
-        ("korupsi Chromebook", "https://www.facebook.com/narasi.tv"),
-        ("korupsi Chromebook", "https://www.facebook.com/MetroTV"),
-        ("Nadiem Chromebook", "https://www.facebook.com/liputan6online"),
-        ("Nadiem Chromebook", "https://www.facebook.com/merdeka"),
-        ("pengadaan laptop Chromebook", "https://www.facebook.com/tvOneNews"),
+        (keyword, pattern.format(keyword=keyword))
+        for keyword in keywords
+        for pattern in selected
     ]
 
 
-def harvest_facebook_urls_from_search_engines(driver, captcha_wait=180, search_round=0):
+def fallback_facebook_pages(path):
+    pages_path = Path(path)
+    if not pages_path.exists():
+        return []
+
+    records = []
+    for line in pages_path.read_text(encoding="utf-8-sig").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if ";" in stripped:
+            keyword, url = [part.strip() for part in stripped.split(";", 1)]
+        else:
+            keyword, url = "manual Facebook page", stripped
+        parsed = urlparse(url)
+        if "facebook.com" in parsed.netloc.lower():
+            clean_url = f"https://www.facebook.com{parsed.path.rstrip('/')}/"
+            records.append((keyword or "manual Facebook page", clean_url))
+    return records
+
+
+def harvest_facebook_urls_from_search_engines(driver, keywords, captcha_wait=180, search_round=0):
     providers = [
         ("Google", "https://www.google.com/search?q={query}"),
         ("Yahoo", "https://search.yahoo.com/search?p={query}"),
@@ -408,7 +402,7 @@ def harvest_facebook_urls_from_search_engines(driver, captcha_wait=180, search_r
     for provider_name, template in providers:
         before = len(records)
         print(f"Trying {provider_name} Search...")
-        for query in facebook_search_queries(search_round):
+        for keyword, query in facebook_search_queries(keywords, search_round):
             try:
                 safe_get(driver, template.format(query=quote_plus(query)), f"{provider_name} search")
                 time.sleep(3)
@@ -422,11 +416,11 @@ def harvest_facebook_urls_from_search_engines(driver, captcha_wait=180, search_r
                     href = normalize_facebook_url(link.get_attribute("href"))
                     if href and href not in seen:
                         seen.add(href)
-                        records.append((keyword_from_query(query), href))
+                        records.append((keyword, href))
                 for href in extract_facebook_urls_from_text(driver.page_source):
                     if href and href not in seen:
                         seen.add(href)
-                        records.append((keyword_from_query(query), href))
+                        records.append((keyword, href))
             except Exception as e:
                 print(f"Warning: Failed to fetch {provider_name} query '{query}': {e}")
         found = len(records) - before
@@ -459,18 +453,11 @@ def discover_posts_from_facebook_page(driver, page_url, keyword, max_urls=30):
     return records
 
 
-def harvest_facebook_urls_from_facebook_search(driver, max_urls=80):
-    queries = [
-        "Nadiem Chromebook",
-        "Nadiem Makarim Chromebook",
-        "pengadaan laptop Chromebook",
-        "korupsi Chromebook",
-        "Kemendikbud Chromebook",
-    ]
+def harvest_facebook_urls_from_facebook_search(driver, keywords, max_urls=80):
     records = []
     seen = set()
     print("Attempting to harvest Facebook URLs from Facebook search...")
-    for query in queries:
+    for query in keywords:
         safe_get(driver, f"https://www.facebook.com/search/posts/?q={quote_plus(query)}", "Facebook search")
         time.sleep(5)
         remove_facebook_login_wall(driver)
@@ -479,7 +466,7 @@ def harvest_facebook_urls_from_facebook_search(driver, max_urls=80):
             for href in extract_facebook_urls_from_text(driver.page_source):
                 if href not in seen:
                     seen.add(href)
-                    records.append((keyword_from_query(query), href))
+                    records.append((query, href))
                     if len(records) >= max_urls:
                         return records
             driver.execute_script("window.scrollBy(0, Math.floor(window.innerHeight * 0.85));")
@@ -832,18 +819,20 @@ def main():
         if seed_records:
             scrape_records(seed_records, "manual/file seeds")
 
+        keywords = load_keywords(args.keywords_file)
         for search_round in range(args.max_search_rounds):
             if len(seen_comment_ids) >= args.target_total_comments:
                 break
 
             search_records = harvest_facebook_urls_from_search_engines(
                 driver,
+                keywords=keywords,
                 captcha_wait=args.captcha_wait,
                 search_round=search_round,
             )
             facebook_search_records = []
             if args.use_facebook_search and is_probably_logged_in(driver):
-                facebook_search_records = harvest_facebook_urls_from_facebook_search(driver)
+                facebook_search_records = harvest_facebook_urls_from_facebook_search(driver, keywords)
 
             batch_records = []
             seen_batch_urls = set()
@@ -853,7 +842,7 @@ def main():
                     batch_records.append(record)
 
             if not batch_records and search_round == 0:
-                for keyword, page_url in fallback_facebook_pages():
+                for keyword, page_url in fallback_facebook_pages(args.pages_file):
                     batch_records.extend(discover_posts_from_facebook_page(driver, page_url, keyword))
 
             if not batch_records:

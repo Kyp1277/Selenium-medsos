@@ -164,10 +164,10 @@ Bagian yang paling sering diganti ada di file keyword/URL dan argumen jumlah dat
 | --- | --- | --- | --- |
 | YouTube | `youtube_keywords.txt` | `collect_youtube_comments.py` | `--target-total-comments`, `--max-videos-per-keyword`, `--max-comments-per-video` |
 | Threads | `threads_keywords.txt` | `collect_threads_selenium.py` | `--target-total-posts`, `--max-posts-per-keyword`, `--target-total-comments`, `--max-comments-per-post` |
-| Instagram | `instagram_urls.txt` atau `--post-url` | `collect_instagram_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
-| Facebook | `facebook_urls.txt` atau `--post-url` | `collect_facebook_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
-| X/Twitter | `twitter_urls.txt` atau `--post-url` | `collect_twitter_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
-| TikTok | bagian `queries` dan `fallback_urls` di `collect_tiktok_comments.py` | `collect_tiktok_comments.py` | `--target-total-comments`, `--max-comments-per-video` |
+| Instagram | `instagram_urls.txt`, `instagram_keywords.txt`, `instagram_profiles.txt`, atau `--post-url` | `collect_instagram_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
+| Facebook | `facebook_urls.txt`, `facebook_keywords.txt`, `facebook_pages.txt`, atau `--post-url` | `collect_facebook_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
+| X/Twitter | `twitter_urls.txt`, `twitter_keywords.txt`, atau `--post-url` | `collect_twitter_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
+| TikTok | `tiktok_keywords.txt` dan `tiktok_urls.txt` | `collect_tiktok_comments.py` | `--target-total-comments`, `--max-comments-per-video` |
 
 Folder `data/` berisi output CSV dan profil Chrome untuk sesi login Selenium. Folder ini tidak ikut GitHub karena sudah masuk `.gitignore`.
 
@@ -284,6 +284,8 @@ python collect_instagram_comments.py --no-headless --target-total-comments 250 -
 Bagian yang biasanya diganti:
 
 - `instagram_urls.txt`: daftar URL post/reel Instagram.
+- `instagram_keywords.txt`: keyword untuk pencarian otomatis Instagram jika URL manual belum cukup.
+- `instagram_profiles.txt`: profil Instagram cadangan untuk dicari post/reel-nya jika search tidak menemukan URL.
 - `--post-url`: alternatif jika ingin memasukkan URL langsung dari command.
 - `--target-total-comments`: total komentar Instagram yang ingin dikumpulkan.
 - `--max-comments-per-post`: maksimal komentar dari satu post/reel.
@@ -327,6 +329,8 @@ python collect_facebook_comments.py --no-headless --target-total-comments 250 --
 Bagian yang biasanya diganti:
 
 - `facebook_urls.txt`: daftar URL post Facebook.
+- `facebook_keywords.txt`: keyword untuk pencarian otomatis Facebook jika URL manual belum cukup.
+- `facebook_pages.txt`: halaman Facebook cadangan untuk dicari post-nya jika search tidak menemukan URL.
 - `--post-url`: alternatif jika ingin memasukkan URL langsung dari command.
 - `--target-total-comments`: total komentar Facebook yang ingin dikumpulkan.
 - `--max-comments-per-post`: maksimal komentar dari satu post.
@@ -371,6 +375,7 @@ python collect_twitter_comments.py --no-headless --target-total-comments 250 --m
 Bagian yang biasanya diganti:
 
 - `twitter_urls.txt`: daftar URL post X/Twitter.
+- `twitter_keywords.txt`: keyword untuk pencarian otomatis X/Twitter jika URL manual belum cukup.
 - `--post-url`: alternatif jika ingin memasukkan URL langsung dari command.
 - `--target-total-comments`: total reply/komentar yang ingin dikumpulkan.
 - `--max-comments-per-post`: maksimal reply dari satu post.
@@ -393,23 +398,20 @@ data/raw/twitter_comments.csv
 
 TikTok dikumpulkan memakai Selenium. Script mencari URL video TikTok dari Google Search, lalu mengambil komentar dari video yang ditemukan.
 
-Untuk mengganti keyword TikTok, edit bagian `queries` di `collect_tiktok_comments.py`.
-Contoh bagian yang diganti:
+Ganti keyword TikTok di `tiktok_keywords.txt`.
+Formatnya satu keyword per baris.
 
-```python
-queries = [
-    'site:tiktok.com+"Nadiem+Chromebook"',
-    'site:tiktok.com+"kasus+Chromebook"',
-    'site:tiktok.com+"korupsi+Chromebook"',
-]
+```text
+Nadiem Chromebook
+kasus Chromebook
+korupsi Chromebook
 ```
 
-Jika Google Search terkena CAPTCHA, script memakai daftar cadangan `fallback_urls` di file yang sama. Ganti juga `fallback_urls` jika ingin target video TikTok manual:
+Jika Google Search terkena CAPTCHA atau tidak menemukan video, script memakai daftar cadangan dari `tiktok_urls.txt`.
+Formatnya:
 
-```python
-fallback_urls = [
-    ("Nadiem Chromebook", "https://www.tiktok.com/@username/video/1234567890"),
-]
+```text
+keyword;https://www.tiktok.com/@username/video/1234567890
 ```
 
 Jalankan:
@@ -420,8 +422,8 @@ python collect_tiktok_comments.py --no-headless --target-total-comments 250 --ma
 
 Bagian yang biasanya diganti:
 
-- `queries` di `collect_tiktok_comments.py`: keyword pencarian TikTok lewat Google.
-- `fallback_urls` di `collect_tiktok_comments.py`: daftar video cadangan/manual.
+- `tiktok_keywords.txt`: keyword pencarian TikTok lewat Google.
+- `tiktok_urls.txt`: daftar video cadangan/manual.
 - `--target-total-comments`: total komentar TikTok yang ingin dikumpulkan.
 - `--max-comments-per-video`: maksimal komentar dari satu video.
 

@@ -42,6 +42,7 @@ def parse_args():
     parser.add_argument("--published-after", default="2026-05-01T00:00:00Z")
     parser.add_argument("--post-url", action="append", default=[])
     parser.add_argument("--urls-file", default="twitter_urls.txt")
+    parser.add_argument("--keywords-file", default="twitter_keywords.txt")
     parser.add_argument("--user-data-dir", default="data/chrome_twitter_profile")
     parser.add_argument("--profile-directory", default="")
     parser.add_argument(
@@ -251,15 +252,15 @@ def tweet_id_from_url(url):
     return hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
 
 
-def keyword_from_query(query):
-    lowered = query.lower()
-    if "korupsi" in lowered:
-        return "korupsi Chromebook"
-    if "pengadaan" in lowered:
-        return "pengadaan laptop Chromebook"
-    if "nadiem makarim" in lowered:
-        return "Nadiem Makarim Chromebook"
-    return "Nadiem Chromebook"
+def load_keywords(path):
+    keyword_path = Path(path)
+    if not keyword_path.exists():
+        return []
+    return [
+        line.strip()
+        for line in keyword_path.read_text(encoding="utf-8-sig").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
 
 
 def is_search_blocked(page_text):
@@ -460,54 +461,22 @@ def remove_twitter_login_wall(driver):
     )
 
 
-def twitter_search_queries(search_round=0):
-    query_rounds = [
-        [
-            'site:x.com "Nadiem" "Chromebook"',
-            'site:x.com "Nadiem Makarim" "Chromebook"',
-            'site:x.com "pengadaan laptop" "Chromebook"',
-            'site:x.com "korupsi Chromebook"',
-            'site:twitter.com "Nadiem" "Chromebook"',
-            '"x.com" "Nadiem" "Chromebook" "status"',
-            '"twitter.com" "Nadiem Makarim" "Chromebook" "status"',
-        ],
-        [
-            'site:x.com "Nadiem" "laptop Chromebook"',
-            'site:x.com "Nadiem" "pengadaan Chromebook"',
-            'site:x.com "Nadiem dituntut" "Chromebook"',
-            'site:x.com "Nadiem Makarim dituntut"',
-            'site:x.com "Rp5,6 triliun" "Nadiem"',
-            'site:x.com "Kemendikbud" "Chromebook"',
-            'site:twitter.com "pengadaan Chromebook" "Nadiem"',
-            '"x.com" "Nadiem Makarim Dituntut 18 tahun"',
-        ],
-        [
-            'site:x.com "kasus Chromebook" "Nadiem"',
-            'site:x.com "korupsi laptop Chromebook"',
-            'site:x.com "Mendikbudristek" "Chromebook"',
-            'site:x.com "CDM" "Chromebook" "Nadiem"',
-            'site:x.com "laptop Chromebook" "Kemendikbud"',
-            'site:twitter.com "korupsi laptop Chromebook"',
-            '"x.com" "Nadiem" "pengganti Rp5,6 triliun"',
-            '"twitter.com" "Nadiem" "Chromebook" "Korupsi"',
-        ],
-        [
-            'site:x.com "Nadiem" "laptop"',
-            'site:x.com "Chromebook" "Kejagung"',
-            'site:x.com "Nadiem" "Kejagung"',
-            'site:x.com "Chromebook" "Kemendikbudristek"',
-            'site:twitter.com "Nadiem" "Kejagung" "Chromebook"',
-            '"x.com" "Nadiem" "18 tahun" "status"',
-            '"x.com" "Chromebook" "status" "Nadiem"',
-        ],
+def twitter_search_queries(keywords, search_round=0):
+    patterns = [
+        ['site:x.com "{keyword}"', 'site:twitter.com "{keyword}"'],
+        ['"x.com" "{keyword}" "status"', '"twitter.com" "{keyword}" "status"'],
+        ['site:x.com "{keyword}" "reply"', 'site:twitter.com "{keyword}" "reply"'],
     ]
-    if search_round < len(query_rounds):
-        return query_rounds[search_round]
-    return query_rounds[-1]
+    selected = patterns[min(search_round, len(patterns) - 1)]
+    return [
+        (keyword, pattern.format(keyword=keyword))
+        for keyword in keywords
+        for pattern in selected
+    ]
 
 
-def harvest_twitter_urls_from_search_engines(driver, captcha_wait=180, search_round=0):
-    queries = twitter_search_queries(search_round)
+def harvest_twitter_urls_from_search_engines(driver, keywords, captcha_wait=180, search_round=0):
+    queries = twitter_search_queries(keywords, search_round)
     providers = [
         ("Google", "https://www.google.com/search?q={query}"),
         ("Yahoo", "https://search.yahoo.com/search?p={query}"),
@@ -519,7 +488,7 @@ def harvest_twitter_urls_from_search_engines(driver, captcha_wait=180, search_ro
     for provider_name, template in providers:
         before = len(records)
         print(f"Trying {provider_name} Search...")
-        for query in queries:
+        for keyword, query in queries:
             try:
                 safe_get(driver, template.format(query=quote_plus(query)), f"{provider_name} search")
                 time.sleep(3)
@@ -534,11 +503,11 @@ def harvest_twitter_urls_from_search_engines(driver, captcha_wait=180, search_ro
                     href = normalize_twitter_url(link.get_attribute("href"))
                     if href and href not in seen:
                         seen.add(href)
-                        records.append((keyword_from_query(query), href))
+                        records.append((keyword, href))
                 for href in extract_twitter_urls_from_text(driver.page_source):
                     if href and href not in seen:
                         seen.add(href)
-                        records.append((keyword_from_query(query), href))
+                        records.append((keyword, href))
             except Exception as e:
                 print(f"Warning: Failed to fetch {provider_name} query '{query}': {e}")
         found = len(records) - before
@@ -547,19 +516,11 @@ def harvest_twitter_urls_from_search_engines(driver, captcha_wait=180, search_ro
     return records
 
 
-def harvest_twitter_urls_from_x_search(driver, max_urls=80):
-    queries = [
-        "Nadiem Chromebook",
-        "Nadiem Makarim Chromebook",
-        "pengadaan laptop Chromebook",
-        "korupsi Chromebook",
-        "Mendikbud Chromebook",
-        "Kemendikbud Chromebook",
-    ]
+def harvest_twitter_urls_from_x_search(driver, keywords, max_urls=80):
     records = []
     seen = set()
     print("Attempting to harvest X/Twitter URLs from X search...")
-    for query in queries:
+    for query in keywords:
         try:
             url = f"https://x.com/search?q={quote_plus(query)}&src=typed_query&f=live"
             safe_get(driver, url, "X search")
@@ -569,7 +530,7 @@ def harvest_twitter_urls_from_x_search(driver, max_urls=80):
                 for href in extract_twitter_urls_from_text(driver.page_source):
                     if href and href not in seen:
                         seen.add(href)
-                        records.append((keyword_from_query(query), href))
+                        records.append((query, href))
                         if len(records) >= max_urls:
                             return records
                 driver.execute_script("window.scrollBy(0, Math.floor(window.innerHeight * 0.85));")
@@ -901,12 +862,14 @@ def main():
         if seed_records:
             scrape_records(seed_records, "manual/file seeds")
 
+        keywords = load_keywords(args.keywords_file)
         for search_round in range(args.max_search_rounds):
             if len(seen_comment_ids) >= args.target_total_comments:
                 break
 
             search_records = harvest_twitter_urls_from_search_engines(
                 driver,
+                keywords=keywords,
                 captcha_wait=args.captcha_wait,
                 search_round=search_round,
             )
@@ -914,6 +877,7 @@ def main():
             if args.use_x_search and is_probably_logged_in(driver):
                 x_search_records = harvest_twitter_urls_from_x_search(
                     driver,
+                    keywords=keywords,
                     max_urls=80 + (search_round * 40),
                 )
 

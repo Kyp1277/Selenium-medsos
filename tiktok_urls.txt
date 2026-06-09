@@ -1,0 +1,11 @@
+# Optional manual TikTok video targets.
+# Format:
+# keyword;https://www.tiktok.com/@username/video/1234567890
+#
+# These URLs are used if Google Search returns no TikTok video results or is blocked.
+Nadiem Chromebook;https://www.tiktok.com/@kompascom/video/7375713437189688582
+Nadiem Chromebook;https://www.tiktok.com/@merdekacom/video/7375711681289194758
+Nadiem Chromebook;https://www.tiktok.com/@kompastv/video/7375689182312697110
+Nadiem Chromebook;https://www.tiktok.com/@geraldvincent/video/7376517006841384197
+kasus Chromebook;https://www.tiktok.com/@tempodotco/video/7375829103829109012
+korupsi Chromebook;https://www.tiktok.com/@detikcom/video/7375749182910891024

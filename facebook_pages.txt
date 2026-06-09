@@ -1,0 +1,14 @@
+# Optional Facebook page seeds.
+# Format:
+# keyword;https://www.facebook.com/page
+#
+# These pages are used only when search cannot find usable Facebook post URLs.
+Nadiem Chromebook;https://www.facebook.com/kompascom
+Nadiem Chromebook;https://www.facebook.com/detikcom
+Nadiem Makarim Chromebook;https://www.facebook.com/tempodotco
+pengadaan laptop Chromebook;https://www.facebook.com/CNNIndonesia
+korupsi Chromebook;https://www.facebook.com/narasi.tv
+korupsi Chromebook;https://www.facebook.com/MetroTV
+Nadiem Chromebook;https://www.facebook.com/liputan6online
+Nadiem Chromebook;https://www.facebook.com/merdeka
+pengadaan laptop Chromebook;https://www.facebook.com/tvOneNews

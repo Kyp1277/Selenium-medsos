@@ -77,6 +77,16 @@ def parse_args():
         help="Optional text file with one Instagram post/reel URL per line.",
     )
     parser.add_argument(
+        "--keywords-file",
+        default="instagram_keywords.txt",
+        help="Text file containing one Instagram search keyword per line.",
+    )
+    parser.add_argument(
+        "--profiles-file",
+        default="instagram_profiles.txt",
+        help="Optional fallback profile seeds. Format: keyword;https://www.instagram.com/profile/",
+    )
+    parser.add_argument(
         "--fallback-posts-per-profile",
         type=int,
         default=30,
@@ -87,6 +97,18 @@ def parse_args():
         type=int,
         default=12,
         help="Maximum scroll rounds when discovering fallback posts from a profile.",
+    )
+    parser.add_argument(
+        "--max-search-rounds",
+        type=int,
+        default=3,
+        help="How many Google/Yahoo query rounds to run when more Instagram comments are needed.",
+    )
+    parser.add_argument(
+        "--comment-scroll-rounds",
+        type=int,
+        default=20,
+        help="How many scroll/click rounds to use inside each Instagram post/reel.",
     )
     parser.add_argument(
         "--user-data-dir",
@@ -285,15 +307,15 @@ def shortcode_from_url(url):
     return hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
 
 
-def keyword_from_query(query):
-    lowered = query.lower()
-    if "korupsi" in lowered:
-        return "korupsi Chromebook"
-    if "pengadaan" in lowered:
-        return "pengadaan laptop Chromebook"
-    if "nadiem makarim" in lowered:
-        return "Nadiem Makarim Chromebook"
-    return "Nadiem Chromebook"
+def load_keywords(path):
+    keyword_path = Path(path)
+    if not keyword_path.exists():
+        return []
+    return [
+        line.strip()
+        for line in keyword_path.read_text(encoding="utf-8-sig").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
 
 
 def is_search_blocked(page_text):
@@ -308,42 +330,43 @@ def is_search_blocked(page_text):
     return any(marker in lowered for marker in blocked_markers)
 
 
-def fallback_instagram_urls():
-    # Public Instagram post/reel URLs can expire, be deleted, or require login.
-    # These are seeded as a best-effort fallback and Google results remain preferred.
+def fallback_instagram_urls(path):
+    profiles_path = Path(path)
+    if not profiles_path.exists():
+        return []
+
+    records = []
+    for line in profiles_path.read_text(encoding="utf-8-sig").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if ";" in stripped:
+            keyword, url = [part.strip() for part in stripped.split(";", 1)]
+        else:
+            keyword, url = "manual Instagram profile", stripped
+        parsed = urlparse(url)
+        if "instagram.com" in parsed.netloc.lower():
+            clean_url = f"https://www.instagram.com{parsed.path.rstrip('/')}/"
+            records.append((keyword or "manual Instagram profile", clean_url))
+    return records
+
+
+def instagram_search_queries(keywords, search_round=0):
+    patterns = [
+        ['site:instagram.com/p "{keyword}"', 'site:instagram.com/reel "{keyword}"'],
+        ['"instagram.com/p/" "{keyword}"', '"instagram.com/reel/" "{keyword}"'],
+        ['site:instagram.com "{keyword}"'],
+    ]
+    selected = patterns[min(search_round, len(patterns) - 1)]
     return [
-        ("Nadiem Chromebook", "https://www.instagram.com/kompascom/"),
-        ("Nadiem Chromebook", "https://www.instagram.com/detikcom/"),
-        ("Nadiem Makarim Chromebook", "https://www.instagram.com/tempodotco/"),
-        ("pengadaan laptop Chromebook", "https://www.instagram.com/cnnindonesia/"),
-        ("korupsi Chromebook", "https://www.instagram.com/narasi.tv/"),
-        ("korupsi Chromebook", "https://www.instagram.com/metrotv/"),
-        ("Nadiem Chromebook", "https://www.instagram.com/officialinews/"),
-        ("Nadiem Chromebook", "https://www.instagram.com/liputan6/"),
-        ("Nadiem Chromebook", "https://www.instagram.com/kumparancom/"),
-        ("Nadiem Chromebook", "https://www.instagram.com/tribunnews/"),
-        ("Nadiem Chromebook", "https://www.instagram.com/merdekadotcom/"),
-        ("Nadiem Makarim Chromebook", "https://www.instagram.com/bbcindonesia/"),
-        ("pengadaan laptop Chromebook", "https://www.instagram.com/tvonenews/"),
-        ("korupsi Chromebook", "https://www.instagram.com/beritasatu/"),
+        (keyword, pattern.format(keyword=keyword))
+        for keyword in keywords
+        for pattern in selected
     ]
 
 
-def harvest_instagram_urls(driver):
-    queries = [
-        'site:instagram.com/p "Nadiem Chromebook"',
-        'site:instagram.com/reel "Nadiem Chromebook"',
-        'site:instagram.com/p "Nadiem Makarim Chromebook"',
-        'site:instagram.com/reel "Nadiem Makarim Chromebook"',
-        'site:instagram.com/p "korupsi Chromebook"',
-        'site:instagram.com/reel "pengadaan laptop Chromebook"',
-        '"instagram.com/p/" "Nadiem" "Chromebook"',
-        '"instagram.com/reel/" "Nadiem" "Chromebook"',
-        '"instagram.com/p/" "pengadaan laptop" "Chromebook"',
-        '"instagram.com/reel/" "korupsi" "Chromebook"',
-        '"instagram.com/p/" "Kemendikbud" "Chromebook"',
-        '"instagram.com/reel/" "Mendikbud" "Chromebook"',
-    ]
+def harvest_instagram_urls(driver, keywords, profiles_file, search_round=0):
+    queries = instagram_search_queries(keywords, search_round)
     records = []
     seen_urls = set()
 
@@ -352,11 +375,11 @@ def harvest_instagram_urls(driver):
         ("Yahoo", "https://search.yahoo.com/search?p={query}"),
     ]
 
-    print("Attempting to harvest Instagram post URLs from search engines...")
+    print(f"Attempting to harvest Instagram post URLs from search engines (round {search_round + 1})...")
     for provider_name, template in providers:
         provider_found_before = len(records)
         print(f"Trying {provider_name} Search...")
-        for query in queries:
+        for keyword, query in queries:
             try:
                 search_url = template.format(query=quote_plus(query))
                 safe_get(driver, search_url, f"{provider_name} search")
@@ -372,13 +395,13 @@ def harvest_instagram_urls(driver):
                     if not href or href in seen_urls:
                         continue
                     seen_urls.add(href)
-                    records.append((keyword_from_query(query), href))
+                    records.append((keyword, href))
 
                 for href in extract_instagram_urls_from_text(driver.page_source):
                     if href in seen_urls:
                         continue
                     seen_urls.add(href)
-                    records.append((keyword_from_query(query), href))
+                    records.append((keyword, href))
             except Exception as e:
                 print(f"Warning: Failed to fetch {provider_name} query '{query}': {e}")
 
@@ -391,7 +414,7 @@ def harvest_instagram_urls(driver):
         return records
 
     print("Search engines returned no usable Instagram post URLs. Using fallback profile seeds.")
-    return fallback_instagram_urls()
+    return fallback_instagram_urls(profiles_file)
 
 
 def existing_values(output_path, fieldname, delimiter):
@@ -774,21 +797,22 @@ def extract_comment_candidates(driver):
     return candidates
 
 
-def is_relevant_visible_post(driver):
+def keyword_markers(keyword):
+    return [
+        part
+        for part in re.split(r"\s+", keyword.lower())
+        if len(part) >= 4
+    ]
+
+
+def is_relevant_visible_post(driver, keyword):
     try:
         visible_text = clean_text(driver.find_element(By.TAG_NAME, "body").text).lower()
     except Exception:
         return True
 
-    topic_markers = [
-        "nadiem",
-        "chromebook",
-        "pengadaan laptop",
-        "kasus laptop",
-        "korupsi laptop",
-        "kemendikbud",
-    ]
-    return any(marker in visible_text for marker in topic_markers)
+    markers = keyword_markers(keyword)
+    return not markers or any(marker in visible_text for marker in markers)
 
 
 def extract_comments_with_js(driver, post_url):
@@ -1070,6 +1094,7 @@ def scrape_instagram_comments(
     seen_comment_ids,
     published_after_ts=None,
     allow_public_scrape=False,
+    comment_scroll_rounds=20,
 ):
     print(f"Opening Instagram URL: {url}")
     safe_get(driver, url, "Instagram post")
@@ -1089,8 +1114,8 @@ def scrape_instagram_comments(
     from_profile_seed = keyword.startswith(PROFILE_SEED_PREFIX)
     clean_keyword = keyword.replace(PROFILE_SEED_PREFIX, "", 1)
 
-    if from_profile_seed and not is_relevant_visible_post(driver):
-        print(f"Skipping post because visible text is not related to Nadiem/Chromebook: {url}")
+    if from_profile_seed and not is_relevant_visible_post(driver, clean_keyword):
+        print(f"Skipping post because visible text is not related to keyword '{clean_keyword}': {url}")
         return []
 
     post_timestamp = extract_post_timestamp(driver)
@@ -1108,7 +1133,7 @@ def scrape_instagram_comments(
         time.sleep(2)
         remove_instagram_login_wall(driver)
 
-    scroll_comments(driver)
+    scroll_comments(driver, rounds=comment_scroll_rounds)
 
     comment_elements = extract_comment_candidates(driver)
     print(f"Found {len(comment_elements)} possible Instagram comment elements.")
@@ -1220,55 +1245,95 @@ def main():
     try:
         wait_for_manual_login(driver, args.login_wait)
 
-        post_records = []
+        seed_records = []
         for post_url in args.post_url:
             normalized = normalize_instagram_url(post_url)
             if normalized:
-                post_records.append(("manual Instagram URL", normalized))
+                seed_records.append(("manual Instagram URL", normalized))
 
         file_records = read_post_urls_file(args.urls_file)
         if file_records:
             print(f"Loaded {len(file_records)} Instagram URLs from {args.urls_file}")
-            post_records.extend(file_records)
+            seed_records.extend(file_records)
 
-        if not post_records:
+        processed_urls = set()
+
+        def scrape_records(post_records, source_label):
+            nonlocal total_new_saved
+            prepared = []
+            for keyword, post_url in post_records:
+                if post_url in processed_urls:
+                    continue
+                processed_urls.add(post_url)
+                prepared.append((keyword, post_url))
+
+            if not prepared:
+                return 0
+
+            print(f"Prepared {len(prepared)} Instagram post/reel URLs to inspect from {source_label}.")
+            saved_this_batch = 0
+            for keyword, post_url in prepared:
+                current_total = len(seen_comment_ids)
+                if current_total >= args.target_total_comments:
+                    print(f"Reached target total comments ({args.target_total_comments}). Stopping.")
+                    break
+
+                comments = scrape_instagram_comments(
+                    driver=driver,
+                    url=post_url,
+                    keyword=keyword,
+                    max_comments=args.max_comments_per_post,
+                    seen_comment_ids=seen_comment_ids,
+                    published_after_ts=published_after_ts,
+                    allow_public_scrape=args.allow_public_scrape,
+                    comment_scroll_rounds=args.comment_scroll_rounds,
+                )
+
+                if comments:
+                    append_rows(args.output, comments, COMMENT_FIELDNAMES, args.csv_delimiter)
+                    total_new_saved += len(comments)
+                    saved_this_batch += len(comments)
+                    print(f"Saved {len(comments)} Instagram comments from {post_url}.")
+                else:
+                    print(f"No new public comments found for {post_url}.")
+
+                time.sleep(4)
+            return saved_this_batch
+
+        if seed_records:
+            scrape_records(seed_records, "manual/file seeds")
+
+        keywords = load_keywords(args.keywords_file)
+        for search_round in range(args.max_search_rounds):
+            if len(seen_comment_ids) >= args.target_total_comments:
+                break
+
             post_records = expand_profile_seeds(
                 driver,
-                harvest_instagram_urls(driver),
+                harvest_instagram_urls(
+                    driver,
+                    keywords=keywords,
+                    profiles_file=args.profiles_file,
+                    search_round=search_round,
+                ),
                 posts_per_profile=args.fallback_posts_per_profile,
                 profile_scrolls=args.fallback_profile_scrolls,
             )
+            if not post_records:
+                print(f"No Instagram post URLs were found in search round {search_round + 1}.")
+                continue
 
-        if not post_records:
-            print("No Instagram post URLs were found. Nothing to scrape.")
-            return
+            before_total = len(seen_comment_ids)
+            scrape_records(post_records, f"search round {search_round + 1}")
+            gained = len(seen_comment_ids) - before_total
+            if gained == 0:
+                print(f"Search round {search_round + 1} added 0 new Instagram comments; trying broader queries if available.")
 
-        print(f"Prepared {len(post_records)} Instagram post/reel URLs to inspect.")
-
-        for keyword, post_url in post_records:
-            current_total = len(seen_comment_ids)
-            if current_total >= args.target_total_comments:
-                print(f"Reached target total comments ({args.target_total_comments}). Stopping.")
-                break
-
-            comments = scrape_instagram_comments(
-                driver=driver,
-                url=post_url,
-                keyword=keyword,
-                max_comments=args.max_comments_per_post,
-                seen_comment_ids=seen_comment_ids,
-                published_after_ts=published_after_ts,
-                allow_public_scrape=args.allow_public_scrape,
+        if len(seen_comment_ids) < args.target_total_comments:
+            print(
+                f"Target not reached yet: {len(seen_comment_ids)}/{args.target_total_comments}. "
+                "Likely remaining posts are hidden, unrelated, old, or already collected."
             )
-
-            if comments:
-                append_rows(args.output, comments, COMMENT_FIELDNAMES, args.csv_delimiter)
-                total_new_saved += len(comments)
-                print(f"Saved {len(comments)} Instagram comments from {post_url}.")
-            else:
-                print(f"No new public comments found for {post_url}.")
-
-            time.sleep(4)
     finally:
         driver.quit()
 
