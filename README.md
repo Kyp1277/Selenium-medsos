@@ -97,33 +97,30 @@ Gunakan data untuk analisis agregat. Untuk publikasi akademik, sebaiknya anonimk
 
 ## Threads
 
-Threads bisa dikumpulkan lewat provider pihak ketiga agar tidak perlu verifikasi aplikasi Meta.
+Threads dikumpulkan memakai Selenium, tanpa API Threads, tanpa KeyAPI, dan tanpa token akun Threads di repo.
 
-Default script `collect_threads_posts.py` memakai pola KeyAPI:
-
-```text
-https://api.keyapi.ai/v1/threads/search_recent
-```
-
-Tambahkan API key provider Threads ke `.env`:
-
-```env
-THREADS_PROVIDER_API_KEY=api_key_provider_threads
-```
-
-Jalankan total 200 post:
+Pastikan keyword ada di `threads_keywords.txt`, lalu jalankan:
 
 ```powershell
-python collect_threads_posts.py --provider keyapi --target-total-posts 200 --max-posts-per-keyword 50
+python collect_threads_selenium.py --no-headless --target-total-posts 200 --max-posts-per-keyword 50 --target-total-comments 200 --max-comments-per-post 50
+```
+
+Gunakan `--no-headless` jika ingin melihat browser dan login manual di Chrome jika Threads menampilkan halaman login/checkpoint. Data login, cookies, dan profil browser tetap tidak masuk GitHub karena folder `data/` diabaikan oleh `.gitignore`.
+
+Jika hanya ingin mengumpulkan daftar post tanpa komentar:
+
+```powershell
+python collect_threads_selenium.py --skip-comments --target-total-posts 200 --max-posts-per-keyword 50
 ```
 
 Output:
 
 ```text
 data/raw/threads_posts.csv
+data/raw/threads_comments.csv
 ```
 
-Kolom utama:
+Kolom utama `threads_posts.csv`:
 
 - `platform`
 - `keyword`
@@ -139,26 +136,20 @@ Kolom utama:
 - `quote_count`
 - `collected_at`
 
-Jika provider kamu memakai endpoint berbeda, sesuaikan endpoint dan nama parameter:
+Kolom utama `threads_comments.csv`:
 
-```powershell
-python collect_threads_posts.py --provider custom --api-endpoint "https://endpoint-provider-kamu" --query-param "query" --cursor-param "end_cursor"
-```
-
-Jika suatu saat memakai API resmi Meta, gunakan:
-
-```powershell
-python collect_threads_posts.py --provider meta --api-endpoint "https://graph.threads.net/keyword_search" --query-param "q" --cursor-param "after"
-```
-
-Jika request lokal terkena security checkpoint tetapi playground KeyAPI berhasil, salin response JSON playground ke file `.json` atau `.txt`, lalu import:
-
-```powershell
-python import_threads_keyapi_json.py "path\ke\response-keyapi.json" --keyword "Nadiem Chromebook"
-```
-
-Script import akan menambahkan data ke:
-
-```text
-data/raw/threads_posts.csv
-```
+- `platform`
+- `keyword`
+- `parent_post_id`
+- `parent_post_url`
+- `comment_id`
+- `comment_url`
+- `comment_text`
+- `comment_author_username`
+- `comment_author_name`
+- `comment_published_at`
+- `like_count`
+- `reply_count`
+- `repost_count`
+- `quote_count`
+- `collected_at`

@@ -5,6 +5,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
@@ -16,17 +17,34 @@ from webdriver_manager.chrome import ChromeDriverManager
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Scrape Threads comments using Selenium."
+        description="Collect Threads posts and comments using Selenium only."
     )
     parser.add_argument(
-        "--posts-file",
+        "--keywords-file",
+        default="threads_keywords.txt",
+        help="Text file containing one Threads search keyword per line.",
+    )
+    parser.add_argument(
+        "--posts-output",
         default="data/raw/threads_posts.csv",
-        help="CSV containing Threads posts to fetch comments for.",
+        help="CSV output path for collected Threads posts.",
     )
     parser.add_argument(
-        "--output",
+        "--comments-output",
         default="data/raw/threads_comments.csv",
         help="CSV output path for comments.",
+    )
+    parser.add_argument(
+        "--target-total-posts",
+        type=int,
+        default=200,
+        help="Stop after saving this many posts in total (existing + new).",
+    )
+    parser.add_argument(
+        "--max-posts-per-keyword",
+        type=int,
+        default=50,
+        help="Maximum posts collected per keyword.",
     )
     parser.add_argument(
         "--target-total-comments",
@@ -48,7 +66,12 @@ def parse_args():
     parser.add_argument(
         "--published-after",
         default="2026-05-01T00:00:00Z",
-        help="Only process posts created on or after this ISO date.",
+        help="Only process existing posts created on or after this ISO date when the CSV contains dates.",
+    )
+    parser.add_argument(
+        "--skip-comments",
+        action="store_true",
+        help="Only collect Threads posts; do not open each post for comments.",
     )
     parser.add_argument(
         "--headless",
@@ -63,6 +86,55 @@ def parse_args():
         help="Run Chrome in headful (visible) mode.",
     )
     return parser.parse_args()
+
+
+POST_FIELDNAMES = [
+    "platform",
+    "keyword",
+    "post_id",
+    "post_url",
+    "post_text",
+    "author_username",
+    "author_name",
+    "published_at",
+    "like_count",
+    "reply_count",
+    "repost_count",
+    "quote_count",
+    "collected_at",
+]
+
+
+COMMENT_FIELDNAMES = [
+    "platform",
+    "keyword",
+    "parent_post_id",
+    "parent_post_url",
+    "comment_id",
+    "comment_url",
+    "comment_text",
+    "comment_author_username",
+    "comment_author_name",
+    "comment_published_at",
+    "like_count",
+    "reply_count",
+    "repost_count",
+    "quote_count",
+    "collected_at",
+]
+
+
+def load_keywords(path):
+    keyword_path = Path(path)
+    if not keyword_path.exists():
+        raise FileNotFoundError(f"Keyword file not found: {path}")
+
+    with keyword_path.open("r", encoding="utf-8-sig") as file:
+        return [
+            line.strip()
+            for line in file
+            if line.strip() and not line.strip().startswith("#")
+        ]
 
 
 def parse_date_to_timestamp(date_str):
@@ -168,6 +240,28 @@ def append_rows(output_path, rows, fieldnames, delimiter):
         writer.writerows(rows)
 
 
+def read_rows(path, delimiter):
+    csv_path = Path(path)
+    if not csv_path.exists():
+        return []
+
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file, delimiter=delimiter))
+
+
+def normalize_threads_url(url):
+    if not url:
+        return ""
+    return url.split("?")[0].rstrip("/")
+
+
+def post_id_from_url(url):
+    clean_url = normalize_threads_url(url)
+    if "/post/" not in clean_url:
+        return ""
+    return clean_url.split("/post/", 1)[1].split("/", 1)[0]
+
+
 def clean_comment_text(lines, username):
     cleaned_lines = []
     skip_keywords = {"reply", "repost", "like", "share", "balas", "bagikan", "suka", "author", "·", "translate", "terjemahkan"}
@@ -192,6 +286,93 @@ def clean_comment_text(lines, username):
     return " ".join(cleaned_lines)
 
 
+def extract_card_post(card, keyword, seen_post_ids):
+    links = card.find_elements(By.TAG_NAME, "a")
+    username = ""
+    post_url = ""
+
+    for link in links:
+        href = normalize_threads_url(link.get_attribute("href"))
+        if href and "/@" in href and not username:
+            username = href.split("/@", 1)[1].split("/", 1)[0]
+        if href and "/post/" in href:
+            post_url = href
+
+    post_id = post_id_from_url(post_url)
+    if not post_id or post_id in seen_post_ids:
+        return None
+
+    inner_text = card.get_attribute("innerText") or ""
+    lines = [line.strip() for line in inner_text.split("\n") if line.strip()]
+    post_text = clean_comment_text(lines, username)
+
+    return {
+        "platform": "threads",
+        "keyword": keyword,
+        "post_id": post_id,
+        "post_url": post_url,
+        "post_text": post_text,
+        "author_username": username,
+        "author_name": "",
+        "published_at": "",
+        "like_count": "0",
+        "reply_count": "0",
+        "repost_count": "0",
+        "quote_count": "0",
+        "collected_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def dismiss_login_overlay(driver):
+    driver.execute_script("""
+        const dialog = document.querySelector('div[role="dialog"]');
+        if (dialog) {
+            const container = dialog.parentElement?.parentElement?.parentElement;
+            if (container) container.remove();
+        }
+        document.body.style.overflow = 'auto';
+        document.body.style.setProperty('overflow', 'auto', 'important');
+        document.documentElement.style.overflow = 'auto';
+        document.documentElement.style.setProperty('overflow', 'auto', 'important');
+    """)
+
+
+def collect_posts_for_keyword(driver, keyword, max_posts, seen_post_ids):
+    search_url = f"https://www.threads.net/search?q={quote_plus(keyword)}&serp_type=default"
+    print(f"Searching Threads for keyword: {keyword}")
+    driver.get(search_url)
+    time.sleep(5)
+    dismiss_login_overlay(driver)
+
+    rows = []
+    body = driver.find_element(By.TAG_NAME, "body")
+    stagnant_rounds = 0
+    last_count = 0
+
+    while len(rows) < max_posts and stagnant_rounds < 4:
+        cards = driver.find_elements(By.CSS_SELECTOR, "div.xrvj5dj.xd0jker")
+        for card in cards:
+            row = extract_card_post(card, keyword, seen_post_ids)
+            if not row:
+                continue
+            seen_post_ids.add(row["post_id"])
+            rows.append(row)
+            if len(rows) >= max_posts:
+                break
+
+        if len(rows) == last_count:
+            stagnant_rounds += 1
+        else:
+            stagnant_rounds = 0
+            last_count = len(rows)
+
+        body.send_keys(Keys.PAGE_DOWN)
+        time.sleep(2)
+
+    print(f"Collected {len(rows)} posts for keyword: {keyword}")
+    return rows
+
+
 def scrape_comments(driver, url, parent_post_id, parent_post_url, keyword, max_comments, seen_comment_ids):
     print(f"Opening URL: {url}")
     driver.get(url)
@@ -200,17 +381,7 @@ def scrape_comments(driver, url, parent_post_id, parent_post_url, keyword, max_c
     time.sleep(5)
 
     # Remove login overlay modal and enable scroll
-    driver.execute_script("""
-        const dialog = document.querySelector('div[role="dialog"]');
-        if (dialog) {
-            let container = dialog.parentElement.parentElement.parentElement;
-            container.remove();
-        }
-        document.body.style.overflow = 'auto';
-        document.body.style.setProperty('overflow', 'auto', 'important');
-        document.documentElement.style.overflow = 'auto';
-        document.documentElement.style.setProperty('overflow', 'auto', 'important');
-    """)
+    dismiss_login_overlay(driver)
     time.sleep(1)
 
     # Scroll down multiple times to load comments using PAGE_DOWN keys
@@ -317,65 +488,64 @@ def scrape_comments(driver, url, parent_post_id, parent_post_url, keyword, max_c
 def main():
     args = parse_args()
 
-    if not Path(args.posts_file).exists():
-        print(f"Error: Posts file {args.posts_file} does not exist.")
-        return
+    seen_post_ids = existing_values(args.posts_output, "post_id", args.csv_delimiter)
+    seen_comment_ids = existing_values(args.comments_output, "comment_id", args.csv_delimiter)
+    print(f"Loaded {len(seen_post_ids)} existing posts from {args.posts_output}")
+    print(f"Loaded {len(seen_comment_ids)} existing comments from {args.comments_output}")
 
-    comment_fieldnames = [
-        "platform",
-        "keyword",
-        "parent_post_id",
-        "parent_post_url",
-        "comment_id",
-        "comment_url",
-        "comment_text",
-        "comment_author_username",
-        "comment_author_name",
-        "comment_published_at",
-        "like_count",
-        "reply_count",
-        "repost_count",
-        "quote_count",
-        "collected_at",
-    ]
+    driver = setup_driver(headless=args.headless)
+    total_new_posts_saved = 0
 
-    seen_comment_ids = existing_values(args.output, "comment_id", args.csv_delimiter)
-    print(f"Loaded {len(seen_comment_ids)} existing comments from {args.output}")
+    try:
+        if len(seen_post_ids) < args.target_total_posts:
+            keywords = load_keywords(args.keywords_file)
+            remaining_posts = args.target_total_posts - len(seen_post_ids)
 
-    # Check if we are already at the target
-    if len(seen_comment_ids) >= args.target_total_comments:
-        print(f"Target total comments ({args.target_total_comments}) already met (currently {len(seen_comment_ids)}). Exiting.")
-        return
+            for keyword in keywords:
+                if remaining_posts <= 0:
+                    break
 
-    cutoff_timestamp = parse_date_to_timestamp(args.published_after)
-    if cutoff_timestamp:
-        print(f"Filtering posts: Only processing posts created on or after {args.published_after}")
+                max_for_keyword = min(args.max_posts_per_keyword, remaining_posts)
+                rows = collect_posts_for_keyword(driver, keyword, max_for_keyword, seen_post_ids)
+                if rows:
+                    append_rows(args.posts_output, rows, POST_FIELDNAMES, args.csv_delimiter)
+                    total_new_posts_saved += len(rows)
+                    remaining_posts -= len(rows)
+                    time.sleep(2)
 
-    # Read posts
-    posts = []
-    with Path(args.posts_file).open("r", encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file, delimiter=args.csv_delimiter)
-        for row in reader:
+        print(f"Saved {total_new_posts_saved} new posts to {args.posts_output}")
+
+        if args.skip_comments:
+            return
+
+        # Check if we are already at the target
+        if len(seen_comment_ids) >= args.target_total_comments:
+            print(f"Target total comments ({args.target_total_comments}) already met (currently {len(seen_comment_ids)}). Exiting.")
+            return
+
+        cutoff_timestamp = parse_date_to_timestamp(args.published_after)
+        if cutoff_timestamp:
+            print(f"Filtering posts: Only processing posts created on or after {args.published_after} when dates are available.")
+
+        posts = []
+        for row in read_rows(args.posts_output, args.csv_delimiter):
             post_timestamp = parse_date_to_timestamp(row.get("published_at"))
             if cutoff_timestamp and post_timestamp and post_timestamp < cutoff_timestamp:
                 continue
             posts.append(row)
 
-    if not posts:
-        print("No matching posts found to scrape comments for.")
-        return
+        if not posts:
+            print("No matching posts found to scrape comments for.")
+            return
 
-    # Order posts to prioritize news sources
-    news_posts = [p for p in posts if is_news_post(p)]
-    other_posts = [p for p in posts if not is_news_post(p)]
-    ordered_posts = news_posts + other_posts
+        # Order posts to prioritize news sources
+        news_posts = [p for p in posts if is_news_post(p)]
+        other_posts = [p for p in posts if not is_news_post(p)]
+        ordered_posts = news_posts + other_posts
 
-    print(f"Found {len(ordered_posts)} posts to scrape comments for ({len(news_posts)} news, {len(other_posts)} other).")
+        print(f"Found {len(ordered_posts)} posts to scrape comments for ({len(news_posts)} news, {len(other_posts)} other).")
 
-    driver = setup_driver(headless=args.headless)
-    total_new_saved = 0
-
-    try:
+        total_new_comments_saved = 0
         for post in ordered_posts:
             current_total = len(seen_comment_ids)
             if current_total >= args.target_total_comments:
@@ -399,8 +569,8 @@ def main():
             )
 
             if comments:
-                append_rows(args.output, comments, comment_fieldnames, args.csv_delimiter)
-                total_new_saved += len(comments)
+                append_rows(args.comments_output, comments, COMMENT_FIELDNAMES, args.csv_delimiter)
+                total_new_comments_saved += len(comments)
                 print(f"Successfully scraped and appended {len(comments)} comments for post {post['post_id']}.")
             else:
                 print(f"No new comments found or failed to scrape for post {post['post_id']}.")
@@ -411,8 +581,8 @@ def main():
     finally:
         driver.quit()
 
-    print(f"\nDone! Scraped and saved {total_new_saved} new comments.")
-    print(f"Total comments now in {args.output}: {len(seen_comment_ids)}")
+    print(f"\nDone! Scraped and saved {total_new_comments_saved} new comments.")
+    print(f"Total comments now in {args.comments_output}: {len(seen_comment_ids)}")
 
 
 if __name__ == "__main__":
