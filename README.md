@@ -2,6 +2,38 @@
 
 Proyek awal untuk mengumpulkan komentar YouTube terkait wacana publik kasus pengadaan Chromebook Nadiem Makarim.
 
+## 0. Install Python 3.12
+
+Gunakan Python 3.12 untuk menjalankan project ini. Jangan gunakan Python 3.14 karena beberapa package seperti `pandas` bisa gagal install.
+
+Download Python 3.12 dari:
+
+```text
+https://www.python.org/downloads/release/python-31210/
+```
+
+Saat install di Windows, centang:
+
+```text
+Add python.exe to PATH
+```
+
+Setelah install, tutup PowerShell lalu buka lagi. Cek versi Python:
+
+```powershell
+py -3.12 --version
+```
+
+Jika berhasil, buat virtual environment di folder project:
+
+```powershell
+py -3.12 -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
 ## 1. Siapkan API key
 
 Gunakan **YouTube Data API v3** dari Google Cloud Console, lalu buat file `.env` berdasarkan `.env.example`.
@@ -12,9 +44,13 @@ YOUTUBE_API_KEY=api_key_kamu
 
 ## 2. Install dependensi
 
+Jika sudah memakai virtual environment dari langkah `0`, cukup jalankan:
+
 ```powershell
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
+
+Jika `pip` tidak dikenali, gunakan `python -m pip`, bukan `pip` langsung.
 
 ## 3. Atur keyword
 
@@ -65,7 +101,16 @@ data/raw/youtube_videos.csv
 data/raw/youtube_comments.csv
 ```
 
-Secara default, CSV memakai pemisah titik koma `;` agar saat dibuka di Excel Indonesia hasilnya langsung masuk ke kolom terpisah. Jika ingin CSV standar dengan koma, jalankan:
+Secara default, CSV memakai pemisah titik koma `;` agar saat dibuka di Excel Indonesia hasilnya langsung masuk ke kolom terpisah.
+
+Jika CSV YouTube terlanjur terbuka menjadi satu kolom, biasanya file lama dibuat dengan delimiter koma `,`. Hapus file output lama lalu jalankan ulang script setelah update ini:
+
+```text
+data/raw/youtube_videos.csv
+data/raw/youtube_comments.csv
+```
+
+Jika ingin CSV standar dengan koma, jalankan:
 
 ```powershell
 python collect_youtube_comments.py --csv-delimiter "," --max-videos-per-keyword 5 --max-comments-per-video 200

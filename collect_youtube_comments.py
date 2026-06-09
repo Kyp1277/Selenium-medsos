@@ -71,7 +71,7 @@ def parse_args():
     )
     parser.add_argument(
         "--csv-delimiter",
-        default=",",
+        default=";",
         help="CSV delimiter. Use ',' for standard CSV or ';' for Indonesian Excel compatibility.",
     )
     return parser.parse_args()
