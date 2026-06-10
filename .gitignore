@@ -1,13 +1,17 @@
 .env
 .env.*
 !.env.example
+social_accounts.env
 
 __pycache__/
 *.py[cod]
 *$py.class
+.codex-python-packages/
+.wdm/
 
 data/
 !data/.gitkeep
+data/logs/
 
 *.csv
 *.xlsx
