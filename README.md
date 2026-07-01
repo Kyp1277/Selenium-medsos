@@ -100,6 +100,38 @@ Output akan tersimpan di dua file:
 data/raw/youtube_videos.csv
 data/raw/youtube_comments.csv
 ```
+## 4.1 Jalankan collector YouTube dari link
+
+Jika tidak ingin mencari lewat keyword, masukkan link video, Shorts, atau playlist ke:
+
+```text
+youtube_urls.txt
+```
+
+Lalu jalankan untuk mengambil semua komentar:
+
+```powershell
+python collect_youtube_comments_by_url.py --target-total-comments 200 --max-comments-per-video 300
+```
+
+Atau langsung kirim link dari command line:
+
+```powershell
+python collect_youtube_comments_by_url.py --video-url "https://www.youtube.com/watch?v=VIDEO_ID" --target-total-comments 100
+```
+
+Jika hanya ingin komentar yang mengandung emoji, tambahkan:
+
+```powershell
+python collect_youtube_comments_by_url.py --emoji-only --target-total-comments 200
+```
+
+Output default versi link:
+
+```text
+data/raw/youtube_videos_by_url.csv
+data/raw/youtube_comments_by_url.csv
+```
 
 Secara default, CSV memakai pemisah titik koma `;` agar saat dibuka di Excel Indonesia hasilnya langsung masuk ke kolom terpisah.
 
@@ -163,6 +195,7 @@ Bagian yang paling sering diganti ada di file keyword/URL dan argumen jumlah dat
 | Platform | Ganti keyword/URL di mana | Script | Pengaturan jumlah data |
 | --- | --- | --- | --- |
 | YouTube | `youtube_keywords.txt` | `collect_youtube_comments.py` | `--target-total-comments`, `--max-videos-per-keyword`, `--max-comments-per-video` |
+| YouTube dari link | `youtube_urls.txt` atau `--video-url` | `collect_youtube_comments_by_url.py` | `--target-total-comments`, `--max-comments-per-video`, `--max-videos-per-playlist` |
 | Threads | `threads_keywords.txt` | `collect_threads_selenium.py` | `--target-total-posts`, `--max-posts-per-keyword`, `--target-total-comments`, `--max-comments-per-post` |
 | Instagram | `instagram_urls.txt`, `instagram_keywords.txt`, `instagram_profiles.txt`, atau `--post-url` | `collect_instagram_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
 | Facebook | `facebook_urls.txt`, `facebook_keywords.txt`, `facebook_pages.txt`, atau `--post-url` | `collect_facebook_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
