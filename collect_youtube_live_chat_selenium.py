@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException, WebDriverException
+from selenium.common.exceptions import InvalidSessionIdException, NoSuchWindowException, TimeoutException, WebDriverException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
@@ -324,7 +324,12 @@ def find_chat_items(driver):
     ]
     items = []
     for selector in selectors:
-        items.extend(driver.find_elements(By.CSS_SELECTOR, selector))
+        try:
+            items.extend(driver.find_elements(By.CSS_SELECTOR, selector))
+        except (InvalidSessionIdException, NoSuchWindowException):
+            raise
+        except WebDriverException:
+            continue
     return items
 
 
@@ -386,11 +391,30 @@ def collect_chat_from_url(driver, url, args, global_seen):
         if time.time() - start_time > args.poll_seconds:
             break
 
-        items = find_chat_items(driver)
+        try:
+            items = find_chat_items(driver)
+        except (InvalidSessionIdException, NoSuchWindowException):
+            print(
+                "Chrome window was closed while collecting live chat. "
+                "Keep the Chrome window open until the script finishes.",
+                flush=True,
+            )
+            break
+
         for item in items:
             if len(rows) >= args.max_chats_per_video:
                 break
-            row = parse_chat_item(item, metadata)
+            try:
+                row = parse_chat_item(item, metadata)
+            except (InvalidSessionIdException, NoSuchWindowException):
+                print(
+                    "Chrome window was closed while reading a chat item. "
+                    "Saving rows collected so far.",
+                    flush=True,
+                )
+                return rows
+            except WebDriverException:
+                continue
             if not row:
                 continue
             if row["chat_id"] in local_seen or row["chat_id"] in global_seen:
@@ -411,6 +435,9 @@ def collect_chat_from_url(driver, url, args, global_seen):
 
         try:
             scroll_chat(driver)
+        except (InvalidSessionIdException, NoSuchWindowException):
+            print("Chrome window was closed while scrolling. Saving rows collected so far.", flush=True)
+            break
         except WebDriverException:
             pass
         time.sleep(1.5)
@@ -446,7 +473,10 @@ def main():
             total_saved += len(rows)
             print(f"Saved {len(rows)} rows from this URL. New this run: {total_saved}", flush=True)
     finally:
-        driver.quit()
+        try:
+            driver.quit()
+        except WebDriverException:
+            pass
 
     print(f"Done. Saved {total_saved} new live chat rows to {args.output}", flush=True)
 
