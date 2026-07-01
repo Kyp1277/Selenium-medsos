@@ -1,0 +1,4 @@
+# Masukkan satu link live YouTube atau rekaman live per baris.
+# Contoh:
+# https://www.youtube.com/watch?v=VIDEO_ID
+# https://www.youtube.com/live/VIDEO_ID
