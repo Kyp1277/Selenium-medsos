@@ -100,6 +100,7 @@ Output akan tersimpan di dua file:
 data/raw/youtube_videos.csv
 data/raw/youtube_comments.csv
 ```
+
 ## 4.1 Jalankan collector YouTube dari link
 
 Jika tidak ingin mencari lewat keyword, masukkan link video, Shorts, atau playlist ke:
@@ -131,6 +132,77 @@ Output default versi link:
 ```text
 data/raw/youtube_videos_by_url.csv
 data/raw/youtube_comments_by_url.csv
+```
+
+## 4a. Ambil komentar YouTube yang mengandung emoji dengan Selenium
+
+Jika ingin mengumpulkan komentar beremoji langsung dari tampilan YouTube, gunakan:
+
+```powershell
+python collect_youtube_emoji_comments_selenium.py --comment-sort newest --target-total-comments 200 --max-videos-per-keyword 5 --max-comments-per-video 1000 --scroll-passes 120 --no-headless
+```
+
+Script ini otomatis memakai `youtube_keywords.txt` untuk mencari video YouTube. Jika ingin memakai daftar video tertentu, buat file `youtube_urls.txt` dengan format satu URL video per baris.
+
+Gunakan `--comment-sort newest` agar Selenium tidak hanya membaca komentar teratas bawaan YouTube. Naikkan `--max-comments-per-video` dan `--scroll-passes` jika ingin memuat lebih banyak komentar dari tiap video.
+
+Output default:
+
+```text
+data/raw/youtube_emoji_comments_selenium.csv
+```
+
+Kolom penting:
+
+- `comment_text_raw`
+- `emoji_tokens`
+- `emoji_count`
+- `video_url`
+- `video_title`
+- `comment_author`
+
+## 4b. Ambil komentar YouTube Shorts dengan YouTube API
+
+Keyword Shorts disimpan di:
+
+```text
+youtube_shorts_keywords.txt
+```
+
+Jalankan collector Shorts:
+
+```powershell
+python collect_youtube_shorts_comments_api.py --target-total-comments 300 --max-shorts-per-keyword 5 --max-comments-per-short 300
+```
+
+Jika ingin memakai daftar link Shorts tertentu, buat file `youtube_shorts_urls.txt` dengan format satu URL per baris.
+
+Output default:
+
+```text
+data/raw/youtube_shorts_comments.csv
+```
+
+Kolom `emoji_tokens` dan `emoji_count` tetap disediakan, sehingga komentar Shorts bisa langsung dipakai untuk analisis emoji maupun dataset komentar umum.
+
+## 4c. Ambil komentar TikTok yang mengandung emoji dengan Selenium
+
+Script khusus komentar TikTok beremoji:
+
+```powershell
+python collect_tiktok_emoji_comments_selenium.py --target-total-comments 200 --max-comments-per-video 300 --scroll-passes 80 --no-headless
+```
+
+Output default:
+
+```text
+data/raw/tiktok_emoji_comments_selenium.csv
+```
+
+Secara default script akan lebih dulu mengambil komentar beremoji dari `data/raw/tiktok_comments.csv`, lalu mencoba menambah data baru dari `tiktok_urls.txt`. Jika ingin hanya scraping live tanpa mengambil data lama:
+
+```powershell
+python collect_tiktok_emoji_comments_selenium.py --skip-seed-from-previous --target-total-comments 200 --max-comments-per-video 300 --scroll-passes 80 --no-headless
 ```
 
 Secara default, CSV memakai pemisah titik koma `;` agar saat dibuka di Excel Indonesia hasilnya langsung masuk ke kolom terpisah.
@@ -196,8 +268,127 @@ Bagian yang paling sering diganti ada di file keyword/URL dan argumen jumlah dat
 | --- | --- | --- | --- |
 | YouTube | `youtube_keywords.txt` | `collect_youtube_comments.py` | `--target-total-comments`, `--max-videos-per-keyword`, `--max-comments-per-video` |
 | YouTube dari link | `youtube_urls.txt` atau `--video-url` | `collect_youtube_comments_by_url.py` | `--target-total-comments`, `--max-comments-per-video`, `--max-videos-per-playlist` |
+
+## Workflow non-YouTube: semua komentar dan komentar beremoji
+
+Keyword gabungan non-YouTube ada di:
+
+```text
+social_keywords_non_youtube.txt
+```
+
+Template akun ada di:
+
+```text
+social_accounts.env.example
+```
+
+Copy menjadi `social_accounts.env`, lalu isi akun/password jika diperlukan. File `social_accounts.env` sudah diabaikan Git.
+
+Jalankan semua collector non-YouTube:
+
+```powershell
+python collect_non_youtube_social_comments.py --platform all --target-total-comments 250 --max-comments-per-post 60 --login-wait 120
+```
+
+Jalankan satu platform saja:
+
+```powershell
+python collect_non_youtube_social_comments.py --platform tiktok --target-total-comments 100 --max-comments-per-post 300 --login-wait 120
+```
+
+Pisahkan hasil raw yang sudah ada menjadi semua komentar dan komentar beremoji:
+
+```powershell
+python split_non_youtube_comments_by_emoji.py
+```
+
+Output semua komentar:
+
+```text
+data/raw/non_youtube_all_comments/
+```
+
+Output komentar beremoji:
+
+```text
+data/raw/non_youtube_emoji_comments/
+```
+
+## Runner 7 platform khusus komentar beremoji
+
+Untuk menjalankan 7 target sekaligus sampai tiap output memiliki minimal 280 komentar beremoji:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_emoji_scrapers_7.ps1 --target-total-comments 280
+```
+
+Jika ingin berjalan lama di background tanpa terus membuka terminal:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start_emoji_scrapers_7_background.ps1
+```
+
+Cek status background:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\status_emoji_scrapers_7_background.ps1
+```
+
+Stop background runner:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\stop_emoji_scrapers_7_background.ps1
+```
+
+Runner ini menghitung progres CSV, melewati platform yang sudah mencapai target, lalu menjalankan semua platform yang belum cukup secara paralel/bersamaan. Log detail tiap platform tersimpan di `data/logs/emoji_scrapers/`, status terbaru tersimpan di `data/logs/emoji_scrapers/progress.json`, sedangkan terminal menampilkan progress ringkas berkala. Default Selenium berjalan headless/otomatis. Jika perlu login manual atau menyelesaikan captcha:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_emoji_scrapers_7.ps1 --target-total-comments 280 --visible --login-wait 120
+```
+
+Platform yang dijalankan:
+
+```text
+youtube, youtube_shorts, tiktok, threads, instagram, facebook, twitter
+```
+
+Untuk menjalankan platform tertentu saja:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_emoji_scrapers_7.ps1 --platform tiktok --platform threads --target-total-comments 280
+```
+
+Jika perangkat terasa berat saat 7 browser berjalan bersamaan, gunakan mode antre:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_emoji_scrapers_7.ps1 --target-total-comments 280 --sequential
+```
+
+Jika satu platform sering macet terlalu lama, atur timeout per cycle:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_emoji_scrapers_7.ps1 --target-total-comments 280 --platform-timeout 1800
+```
+
+Default periode target adalah tahun 2026 (`--published-after 2026-01-01T00:00:00Z`) untuk scraper yang mendukung filter tanggal.
+
+Audit hasil 7 platform:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\audit_emoji_outputs_7.ps1 --target-total-comments 280
+```
+
+Cek progress tanpa menjalankan scraper:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_emoji_scrapers_7.ps1 --target-total-comments 280 --status-only
+```
+
+| Platform | Ganti keyword/URL di mana | Script | Pengaturan jumlah data |
+| --- | --- | --- | --- |
 | Threads | `threads_keywords.txt` | `collect_threads_selenium.py` | `--target-total-posts`, `--max-posts-per-keyword`, `--target-total-comments`, `--max-comments-per-post` |
-| Instagram | `instagram_urls.txt`, `instagram_keywords.txt`, `instagram_profiles.txt`, atau `--post-url` | `collect_instagram_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
+| Instagram | `instagram_urls.txt`, `instagram_keywords.txt`, `instagram_profiles.txt`, `--url`, `--profile`, atau `--hashtag` | `collect_instagram_comments.py` / `run_instagram.ps1` | `--max-new-comments`, `--target-total-comments`, `--max-comments-per-post`, `--emoji-only` |
 | Facebook | `facebook_urls.txt`, `facebook_keywords.txt`, `facebook_pages.txt`, atau `--post-url` | `collect_facebook_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
 | X/Twitter | `twitter_urls.txt`, `twitter_keywords.txt`, atau `--post-url` | `collect_twitter_comments.py` | `--target-total-comments`, `--max-comments-per-post` |
 | TikTok | `tiktok_keywords.txt` dan `tiktok_urls.txt` | `collect_tiktok_comments.py` | `--target-total-comments`, `--max-comments-per-video` |
@@ -291,46 +482,83 @@ Kolom utama `threads_comments.csv`:
 
 ## Instagram
 
-Instagram dikumpulkan memakai Selenium dari daftar URL post/reel. Tidak ada username/password akun Instagram di kode.
+Instagram dikumpulkan memakai Selenium dan sudah dilengkapi **mode interaktif** serta **penyimpanan sesi login sekali saja** agar jauh lebih mudah dipakai. Secara default semua komentar disimpan (tambahkan `--emoji-only` jika hanya ingin komentar beremoji).
 
-Ganti target post/reel di `instagram_urls.txt`.
-Formatnya satu target per baris:
+### Cara Paling Mudah (Menu Interaktif)
 
-```text
-keyword;https://www.instagram.com/p/SHORTCODE/
-keyword;https://www.instagram.com/reel/SHORTCODE/
-```
-
-Contoh:
-
-```text
-Nadiem Chromebook;https://www.instagram.com/p/XXXXXXXXXXX/
-Chromebook Nadiem;https://www.instagram.com/reel/YYYYYYYYYYY/
-```
-
-Jalankan:
+Cukup jalankan salah satu perintah berikut, lalu pilih menu di terminal:
 
 ```powershell
-python collect_instagram_comments.py --no-headless --target-total-comments 250 --max-comments-per-post 50
+powershell -ExecutionPolicy Bypass -File .\run_instagram.ps1
 ```
 
-Bagian yang biasanya diganti:
-
-- `instagram_urls.txt`: daftar URL post/reel Instagram.
-- `instagram_keywords.txt`: keyword untuk pencarian otomatis Instagram jika URL manual belum cukup.
-- `instagram_profiles.txt`: profil Instagram cadangan untuk dicari post/reel-nya jika search tidak menemukan URL.
-- `--post-url`: alternatif jika ingin memasukkan URL langsung dari command.
-- `--target-total-comments`: total komentar Instagram yang ingin dikumpulkan.
-- `--max-comments-per-post`: maksimal komentar dari satu post/reel.
-- `--login-wait`: waktu tunggu login manual, contoh `--login-wait 60`.
-
-Contoh URL langsung tanpa mengedit file:
+atau langsung lewat Python:
 
 ```powershell
-python collect_instagram_comments.py --no-headless --post-url "https://www.instagram.com/p/SHORTCODE/" --target-total-comments 100 --max-comments-per-post 25
+python collect_instagram_comments.py -i
 ```
 
-Output:
+### Langkah 1: Login Sekali Saja (Sesi Tersimpan Otomatis)
+
+Instagram membatasi tampilan komentar jika belum login. Jalankan perintah ini **sekali saja** untuk login di jendela Chrome yang terbuka:
+
+```powershell
+python collect_instagram_comments.py --login-only
+```
+
+Begitu login berhasil, sesi otomatis tersimpan di `data/chrome_instagram_profile` dan pemakaian berikutnya tidak perlu login ulang. (Alternatif: isi `INSTAGRAM_USERNAME` dan `INSTAGRAM_PASSWORD` di `social_accounts.env`, atau hubungkan ke Chrome yang sedang aktif memakai `--attach-chrome`).
+
+### Langkah 2: Ambil Komentar Sesuai Kebutuhan
+
+1. **Dari 1 atau beberapa link Post / Reel langsung (tanpa edit file):**
+
+```powershell
+python collect_instagram_comments.py --no-headless --url "https://www.instagram.com/p/SHORTCODE/" --max-new-comments 100
+```
+
+2. **Dari daftar di `instagram_urls.txt` saja (tanpa pencarian Google/Yahoo):**
+
+Isi `instagram_urls.txt` (mendukung link `/p/`, `/reel/`, `@username`, link profil, atau `#hashtag`):
+
+```text
+https://www.instagram.com/p/XXXXXXXXXXX/
+https://www.instagram.com/reel/YYYYYYYYYYY/
+@kompascom
+#chromebook
+```
+
+Lalu jalankan:
+
+```powershell
+python collect_instagram_comments.py --no-headless --urls-only --max-new-comments 250 --max-comments-per-post 100
+```
+
+3. **Dari akun / profil Instagram tertentu (`@username`):**
+
+```powershell
+python collect_instagram_comments.py --no-headless --profile kompascom --posts-per-profile 15 --max-new-comments 200
+```
+
+4. **Dari hashtag atau pencarian keyword internal Instagram:**
+
+```powershell
+python collect_instagram_comments.py --no-headless --hashtag chromebook --max-new-comments 200
+python collect_instagram_comments.py --no-headless --use-instagram-search --max-new-comments 250
+```
+
+### Opsi Penting yang Sering Dipakai
+
+- `-i` / `--interactive`: buka menu panduan interaktif Bahasa Indonesia.
+- `--login-only`: login sekali di Chrome lalu simpan sesi.
+- `--urls-only`: hanya ambil dari `instagram_urls.txt` / `--url` (tidak lanjut ke Google/Yahoo search).
+- `--max-new-comments`: target jumlah komentar **baru** pada sesi ini.
+- `--max-comments-per-post`: maksimal komentar dari satu post/reel (default `100`).
+- `--emoji-only`: hanya simpan komentar yang mengandung emoji (default menyimpan semua komentar).
+- `--no-replies`: lewati klik tombol pembuka balasan komentar (`Lihat balasan` / `View replies`).
+- `--fresh`: buat ulang file CSV output dari nol (menimpa file lama).
+- `--attach-chrome`: pakai Chrome yang sudah dibuka lewat `start_chrome_debug_person1.ps1` (`127.0.0.1:9222`).
+
+Output default:
 
 ```text
 data/raw/instagram_comments.csv

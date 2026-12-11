@@ -1,7 +1,8 @@
-# Optional manual Instagram targets.
-# Format:
-# keyword;https://www.instagram.com/p/SHORTCODE/
-# keyword;https://www.instagram.com/reel/SHORTCODE/
-#
-# Example:
-# Nadiem Chromebook;https://www.instagram.com/p/XXXXXXXXXXX/
+# Daftar target Instagram (satu baris satu target).
+# Bisa berisi:
+#   - Link post/reel langsung : https://www.instagram.com/p/SHORTCODE/ atau https://www.instagram.com/reel/SHORTCODE/
+#   - Dengan label keyword    : topik;https://www.instagram.com/p/SHORTCODE/
+#   - Username / link profil  : @kompascom atau https://www.instagram.com/kompascom/
+#   - Hashtag                 : #chromebook
+https://www.instagram.com/p/DYSGLEwzP3z/?igsh=em1qc20yMTRpZnBi
+https://www.instagram.com/reel/DZEmd3wpjug/?igsh=MWYxdWhzemw5em5obQ==
